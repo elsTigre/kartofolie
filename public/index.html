@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kartofolie</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #7ec8f2; font-family: "Segoe UI", system-ui, sans-serif; color: #fff; user-select: none; }
+  canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hidden { display: none !important; }
+  .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(10, 20, 40, .35); }
+  .panel { background: rgba(18, 24, 44, .92); border: 2px solid rgba(255,255,255,.15); border-radius: 18px; padding: 28px 34px; width: min(440px, 92vw); box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+  h1 { margin: 0 0 4px; font-size: 44px; letter-spacing: 1px; font-style: italic; background: linear-gradient(90deg, #ffd23f, #ff8c42, #e63946); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  h2 { margin: 0 0 14px; font-size: 22px; }
+  p.sub { margin: 0 0 20px; opacity: .75; }
+  label { display: block; font-size: 13px; opacity: .8; margin: 12px 0 4px; }
+  input { width: 100%; padding: 11px 13px; font-size: 17px; border-radius: 10px; border: 2px solid #39456b; background: #0e1430; color: #fff; outline: none; }
+  input:focus { border-color: #ffd23f; }
+  button { cursor: pointer; border: 0; border-radius: 10px; padding: 12px 18px; font-size: 17px; font-weight: 700; color: #1b1300; background: linear-gradient(#ffd23f, #ff9f1c); margin-top: 18px; width: 100%; }
+  button:hover { filter: brightness(1.1); }
+  button.ghost { background: #2a3358; color: #fff; font-weight: 600; width: auto; margin: 0; padding: 8px 12px; font-size: 14px; }
+  .err { color: #ff8a8a; min-height: 20px; margin-top: 10px; font-size: 14px; }
+  .code { font-size: 38px; font-weight: 800; letter-spacing: 8px; color: #ffd23f; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  ul { list-style: none; padding: 0; margin: 14px 0 0; }
+  li { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; background: rgba(255,255,255,.06); margin-bottom: 5px; font-size: 16px; }
+  .dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,.7); flex: none; }
+  .tag { margin-left: auto; font-size: 12px; opacity: .7; }
+  .keys { font-size: 13px; opacity: .75; line-height: 1.7; margin-top: 16px; }
+  kbd { background: #2a3358; border-radius: 5px; padding: 1px 6px; font-family: inherit; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 2px 6px rgba(0,0,0,.6); }
+  #rank { position: absolute; left: 26px; bottom: 16px; font-size: 84px; font-weight: 900; font-style: italic; }
+  #rank small { font-size: 34px; }
+  #lap { position: absolute; right: 26px; top: 18px; font-size: 30px; font-weight: 800; text-align: right; }
+  #time { font-size: 18px; font-weight: 600; opacity: .9; }
+  #item { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); width: 84px; height: 84px; border-radius: 16px; border: 4px solid rgba(255,255,255,.85); background: rgba(10,16,40,.55); font-size: 46px; display: flex; align-items: center; justify-content: center; }
+  #speed { position: absolute; right: 26px; bottom: 20px; font-size: 34px; font-weight: 800; }
+  #speed small { font-size: 16px; opacity: .8; }
+  #map { position: absolute; left: 16px; top: 16px; width: 170px; height: 170px; background: rgba(10,16,40,.4); border-radius: 14px; }
+  #big { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font-size: 130px; font-weight: 900; font-style: italic; color: #ffd23f; }
+  #board { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); pointer-events: auto; width: min(340px, 90vw); }
+  #board li b { width: 26px; }
+</style>
+<script type="importmap">{ "imports": { "three": "/vendor/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="menu" class="screen">
+  <div class="panel">
+    <h1>Kartofolie</h1>
+    <p class="sub">Course de karts en ligne, jusqu'à 8 joueurs.</p>
+    <label for="name">Ton pseudo</label>
+    <input id="name" maxlength="14" placeholder="Pilote" autocomplete="off">
+    <label for="room">Code du salon (laisse vide pour en créer un)</label>
+    <input id="room" maxlength="6" placeholder="ex. KZPT" autocomplete="off" style="text-transform:uppercase">
+    <button id="play">Jouer</button>
+    <div id="err" class="err"></div>
+    <div class="keys">
+      <kbd>↑ ↓ ← →</kbd> ou <kbd>Z Q S D</kbd> conduire · <kbd>Espace</kbd> déraper (mini-turbo) · <kbd>Maj</kbd> ou <kbd>E</kbd> utiliser l'objet
+    </div>
+  </div>
+</div>
+
+<div id="lobby" class="screen hidden">
+  <div class="panel">
+    <h2>Salon</h2>
+    <div class="row"><div class="code" id="code"></div><button class="ghost" id="copy">Copier le lien d'invitation</button></div>
+    <ul id="players"></ul>
+    <button id="start">Lancer la course</button>
+    <p class="sub hidden" id="wait" style="margin:18px 0 0;text-align:center">En attente de l'hôte…</p>
+  </div>
+</div>
+
+<div id="hud" class="hidden">
+  <canvas id="map" width="170" height="170"></canvas>
+  <div id="item"></div>
+  <div id="lap"><span id="lapn"></span><div id="time"></div></div>
+  <div id="rank"></div>
+  <div id="speed"></div>
+  <div id="big"></div>
+</div>
+
+<div id="board" class="panel hidden">
+  <h2>Classement</h2>
+  <ul id="results"></ul>
+  <button id="again" class="hidden">Retour au salon</button>
+</div>
+
+<script type="module" src="/game.js"></script>
+</body>
+</html>

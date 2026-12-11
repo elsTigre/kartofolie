@@ -1,0 +1,17 @@
+{
+  "name": "kartofolie",
+  "version": "1.0.0",
+  "description": "Jeu de kart multijoueur en ligne",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "three": "^0.187.0",
+    "ws": "^8.23.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
