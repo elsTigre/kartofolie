@@ -7,7 +7,6 @@ const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
-const VENDOR = path.join(__dirname, 'node_modules', 'three', 'build');
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -22,8 +21,7 @@ const server = http.createServer((req, res) => {
   let u;
   try { u = decodeURIComponent(req.url.split('?')[0]); } catch { res.writeHead(400).end(); return; }
   if (u === '/') u = '/index.html';
-  let base = PUBLIC;
-  if (u.startsWith('/vendor/')) { base = VENDOR; u = u.slice(7); }
+  const base = PUBLIC;
   const file = path.join(base, u);
   if (!file.startsWith(base + path.sep)) { res.writeHead(403).end(); return; }
   fs.readFile(file, (err, data) => {

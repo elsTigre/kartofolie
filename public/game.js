@@ -1,5 +1,6 @@
 // Kartofolie — client : rendu 3D, physique du kart, réseau
 import * as THREE from 'three';
+import { openLink } from './net.js';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -195,7 +196,7 @@ function makeKart(color, name) {
 function dispose(k) { scene.remove(k.root); }
 
 // ───────────────────────── État ─────────────────────────
-let ws, myId = 0, hostId = 0, roomCode = '', players = [];
+let net = null, myId = 0, hostId = 0, roomCode = '', players = [];
 let state = 'menu'; // menu | lobby | countdown | race | finished
 let startAt = 0, results = [];
 const me = { x: 0, z: 0, a: 0, speed: 0, idx: 0, lat: 0, lap: 0, item: null, boostT: 0, spinT: 0, driftDir: 0, charge: 0, lean: 0, kart: null, boxWait: 0 };
@@ -228,26 +229,28 @@ function beep(freq, dur = 0.15, vol = 0.12, type = 'square') {
 }
 
 // ───────────────────────── Réseau ─────────────────────────
-const sendMsg = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
+const sendMsg = o => { if (net) net.send(o); };
 
 function connect(name, room) {
+  if (net) net.close();
   $('err').textContent = 'Connexion…';
-  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  ws.onopen = () => sendMsg({ t: 'join', name, room });
-  ws.onclose = () => {
-    if (state !== 'menu') { $('err').textContent = 'Connexion perdue.'; leaveToMenu(); }
-    else if ($('err').textContent === 'Connexion…') $('err').textContent = 'Impossible de joindre le serveur.';
-  };
-  ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } onMsg(m); };
+  net = openLink(name, room, {
+    onMsg,
+    onClose() {
+      net = null;
+      if (state !== 'menu') { $('err').textContent = 'Connexion perdue (l\'hôte du salon est peut-être parti).'; leaveToMenu(); }
+      else if ($('err').textContent === 'Connexion…') $('err').textContent = 'Impossible de rejoindre le salon. Vérifie ta connexion et réessaie.';
+    },
+  });
 }
-setInterval(() => sendMsg({ t: 'ping' }), 20000);
+addEventListener('pagehide', () => { if (net) net.close(); });
 
 function onMsg(m) {
   switch (m.t) {
-    case 'err': $('err').textContent = m.msg; ws.close(); break;
+    case 'err': $('err').textContent = m.msg; if (net) { net.close(); net = null; } if (state !== 'menu') leaveToMenu(); break;
     case 'joined':
       myId = m.id; roomCode = m.room; hostId = m.host; players = m.players;
-      history.replaceState(null, '', '?room=' + roomCode);
+      history.replaceState(null, '', '?room=' + roomCode + (params.has('p2p') ? '&p2p=1' : ''));
       $('err').textContent = '';
       showLobby();
       break;
@@ -331,7 +334,7 @@ $('name').onkeydown = $('room').onkeydown = e => { if (e.key === 'Enter') $('pla
 $('start').onclick = () => sendMsg({ t: 'start' });
 $('again').onclick = () => sendMsg({ t: 'lobby' });
 $('copy').onclick = async () => {
-  const link = location.origin + '/?room=' + roomCode;
+  const link = location.origin + location.pathname + '?room=' + roomCode + (params.has('p2p') ? '&p2p=1' : '');
   try { await navigator.clipboard.writeText(link); $('copy').textContent = 'Lien copié !'; }
   catch { prompt('Lien d\'invitation :', link); }
   setTimeout(() => ($('copy').textContent = 'Copier le lien d\'invitation'), 1500);
